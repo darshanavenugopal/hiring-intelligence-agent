@@ -88,7 +88,7 @@ function Job({ job, view, decide, restore, act, profileId }) {
     if (next !== job.applicants) act(() => api(`/jobs/${job.id}/applicants`, "PUT", { count: next }));
   };
   const saveNotes = () => {
-    if (notes !== job.notes) act(() => api(`/jobs/${job.id}/decision`, "PUT", { profile_id: profileId, status: job.status, reason: job.reason, notes }));
+    if (notes !== job.notes) act(() => api(`/jobs/${job.id}/notes`, "PUT", { profile_id: profileId, notes }));
   };
 
   return (

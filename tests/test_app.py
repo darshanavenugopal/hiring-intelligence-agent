@@ -83,8 +83,9 @@ def test_failed_board_does_not_close_jobs(client, monkeypatch):
 def test_decisions_notes_and_undo(client, monkeypatch):
     run(monkeypatch, [posting("1")])
     job = jobs(client)[0]
-    decide(client, job, status="saved", notes="Ask Sam")
+    decide(client, job, status="saved")
     decide(client, job, status="applied")
+    assert client.put(f"/api/jobs/{job['id']}/notes", json={"profile_id": 1, "notes": "Ask Sam"}).status_code == 200
     assert (jobs(client, "tracker")[0]["status"], jobs(client, "tracker")[0]["notes"]) == ("applied", "Ask Sam")
     decide(client, job, status="dismissed", reason="stale")
     assert jobs(client, "tracker") == [] and jobs(client, "dismissed")[0]["reason"] == "stale"

@@ -108,7 +108,11 @@ class Decision(BaseModel):
     profile_id: int
     status: Literal["saved", "shortlisted", "applied", "dismissed"]
     reason: Literal["role", "company", "stale", "other"] | None = None
-    notes: str | None = Field(None, max_length=5000)
+
+
+class Notes(BaseModel):
+    profile_id: int
+    notes: str = Field(max_length=5000)
 
 
 class Applicants(BaseModel):
@@ -210,10 +214,19 @@ def decide(job_id: int, body: Decision):
         if not db.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone():
             raise HTTPException(404, "Job not found")
         db.execute(
-            """INSERT INTO decisions VALUES (?, ?, ?, ?, COALESCE(?, ''), ?)
+            """INSERT INTO decisions VALUES (?, ?, ?, ?, '', ?)
                ON CONFLICT (profile_id, job_id) DO UPDATE SET status = excluded.status, reason = excluded.reason,
-               notes = COALESCE(?, notes), updated_at = excluded.updated_at""",
-            (body.profile_id, job_id, body.status, reason, body.notes, store.now(), body.notes))
+               updated_at = excluded.updated_at""",
+            (body.profile_id, job_id, body.status, reason, store.now()))
+    return {"ok": True}
+
+
+@app.put("/api/jobs/{job_id}/notes")
+def set_notes(job_id: int, body: Notes):
+    with store.connect() as db:
+        if not db.execute("UPDATE decisions SET notes = ? WHERE profile_id = ? AND job_id = ?",
+                          (body.notes, body.profile_id, job_id)).rowcount:
+            raise HTTPException(404, "Track this job before adding notes")
     return {"ok": True}
 
 
