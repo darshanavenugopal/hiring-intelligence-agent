@@ -25,6 +25,8 @@ Open http://localhost:8000. The first check starts straight away, then repeats e
 
 LinkedIn is never read automatically because its terms forbid it. Open the search link on a job and type in the applicant count to lower crowded listings.
 
+Workday often answers automated requests with a security check. The app does not work around it: it stops, says so, and tries again at the next check. Use Workday's own job alerts for those companies when that happens.
+
 ## Host it
 
 Use a host with a persistent disk, or your tracker is lost on restart. Build the `Dockerfile`, mount the disk at `/data`, set `APP_PASSWORD` and `TAVILY_API_KEY` as secrets, and keep exactly one instance running all the time.

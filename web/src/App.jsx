@@ -60,6 +60,7 @@ export default function App() {
         {status?.running ? "Checking every job board. New jobs appear when this finishes."
           : last?.finished_at ? `Checked ${last.boards_ok} boards ${ago(last.finished_at)}, ${last.new_jobs} new. Runs every hour.` : "Not checked yet."}
         {!status?.running && last?.boards_failed > 0 && ` ${last.boards_failed} could not be read.`}
+        {!status?.running && last?.note && ` ${last.note}.`}
       </p>
       <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-stone-200">
         {TABS.map(([id, label]) => (

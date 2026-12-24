@@ -84,7 +84,7 @@ def _poll_boards(totals, notes):
             _record_failure(board, error, totals)
             busy = busy + 1 if isinstance(error, sources.RateLimited) else 0
             if busy == WORKDAY_BUSY_LIMIT:
-                notes.append("Workday asked us to slow down; remaining Workday boards run next hour")
+                notes.append("Workday refused automated requests, so its companies were not checked; trying again next hour")
                 break
             continue
         busy = 0
