@@ -62,10 +62,10 @@ export default function App() {
         {!status?.running && last?.boards_failed > 0 && ` ${last.boards_failed} could not be read.`}
         {!status?.running && last?.note && ` ${last.note}.`}
       </p>
-      <nav className="mt-5 flex gap-1 overflow-x-auto border-b border-stone-200">
+      <nav className="mt-5 flex sm:gap-1 overflow-x-auto border-b border-stone-200">
         {TABS.map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined}
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === id ? "border-teal-700 text-teal-800" : "border-transparent text-stone-500 hover:text-stone-800"}`}>{label}</button>
+            className={`border-b-2 px-2 sm:px-3 py-2 text-sm font-medium ${tab === id ? "border-teal-700 text-teal-800" : "border-transparent text-stone-500 hover:text-stone-800"}`}>{label}</button>
         ))}
       </nav>
       {error && <p role="alert" className="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
