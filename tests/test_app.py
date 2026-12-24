@@ -156,3 +156,12 @@ def test_same_title_in_another_place_is_a_separate_opening(client, monkeypatch):
     assert sorted(j["locations"][0] for j in found) == ["Burnaby, BC", "Vancouver, BC"]
     decide(client, next(j for j in found if j["locations"] == ["Vancouver, BC"]), status="saved")
     assert [j["locations"] for j in jobs(client)] == [["Burnaby, BC"]]
+
+
+def test_job_beyond_the_page_limit_is_not_closed(client, monkeypatch):
+    with db.connect() as connection:
+        connection.execute("UPDATE boards SET ats = 'smartrecruiters'")
+    run(monkeypatch, [posting("1")])
+    monkeypatch.setattr(sources, "SMARTRECRUITERS_MAX", 1)
+    run(monkeypatch, [posting("2", "Accountant")])
+    assert len(jobs(client)) == 1

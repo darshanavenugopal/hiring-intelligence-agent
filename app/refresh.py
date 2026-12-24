@@ -140,8 +140,11 @@ def _save(board, postings, fresh, totals):
         if board["ats"] != "workday":
             _update_known(db, board, postings)
             seen = {p.external_id for p in postings}
+            truncated = board["ats"] == "smartrecruiters" and len(postings) >= sources.SMARTRECRUITERS_MAX
             for row in db.execute("SELECT id, external_id, closed_at FROM jobs WHERE ats = ? AND board = ?",
                                   (board["ats"], board["slug"])).fetchall():
+                if row["external_id"] not in seen and truncated:
+                    continue
                 if (row["external_id"] in seen) == (row["closed_at"] is not None):
                     db.execute("UPDATE jobs SET closed_at = ? WHERE id = ?",
                                (None if row["external_id"] in seen else store.now(), row["id"]))
