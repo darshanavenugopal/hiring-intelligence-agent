@@ -138,6 +138,7 @@ def _save(board, postings, fresh, totals):
         for posting in fresh:
             totals["new"] += insert_job(db, board["ats"], board["slug"], board["name"], posting)
         if board["ats"] != "workday":
+            _update_known(db, board, postings)
             seen = {p.external_id for p in postings}
             for row in db.execute("SELECT id, external_id, closed_at FROM jobs WHERE ats = ? AND board = ?",
                                   (board["ats"], board["slug"])).fetchall():
@@ -146,14 +147,31 @@ def _save(board, postings, fresh, totals):
                                (None if row["external_id"] in seen else store.now(), row["id"]))
 
 
-def insert_job(db, ats, board, company, posting) -> int:
+def _update_known(db, board, postings):
+    """Apply edits to listings already stored. Pay and description need the full posting."""
+    known = {r["external_id"] for r in db.execute(
+        "SELECT external_id FROM jobs WHERE ats = ? AND board = ?", (board["ats"], board["slug"]))}
+    for posting in postings:
+        if posting.external_id not in known:
+            continue
+        values = {"title": posting.title.strip(), "locations": json.dumps(posting.locations), "workplace": posting.workplace}
+        if not posting.detail:
+            values |= {"description": posting.description, "salaries": json.dumps(_salaries(posting))}
+        db.execute(f"UPDATE jobs SET {', '.join(f'{k} = ?' for k in values)} WHERE ats = ? AND board = ? AND external_id = ?",
+                   (*values.values(), board["ats"], board["slug"], posting.external_id))
+
+
+def _salaries(posting) -> list[dict]:
     canadian = any(is_canadian(loc) for loc in posting.locations)
-    salaries = posting.salaries or salaries_from_text(posting.description, canadian)
+    return posting.salaries or salaries_from_text(posting.description, canadian)
+
+
+def insert_job(db, ats, board, company, posting) -> int:
     return db.execute(
         """INSERT OR IGNORE INTO jobs (ats, board, external_id, title, company, url, locations, workplace, description,
            salaries, posted_at, posted_precision, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (ats, board, posting.external_id, posting.title.strip(), company, posting.url, json.dumps(posting.locations),
-         posting.workplace, posting.description, json.dumps(salaries),
+         posting.workplace, posting.description, json.dumps(_salaries(posting)),
          (posting.posted_at or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
          posting.posted_precision, store.now())).rowcount
 

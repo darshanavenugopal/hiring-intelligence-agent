@@ -139,3 +139,10 @@ def test_board_links(url, expected):
 def test_only_google_alert_feeds_are_accepted(client):
     assert client.post("/api/feeds", json={"url": "http://169.254.169.254/latest"}).status_code == 400
     assert client.post("/api/feeds", json={"url": "https://www.google.com/alerts/feeds/1/2"}).status_code == 201
+
+
+def test_edited_listing_is_updated(client, monkeypatch):
+    run(monkeypatch, [posting("1")])
+    run(monkeypatch, [posting("1", "Staff Product Manager", salaries=[{"min": 150000, "max": 180000, "currency": "CAD"}])])
+    job = jobs(client)[0]
+    assert (job["title"], job["salaries"][0]["min"]) == ("Staff Product Manager", 150000)
