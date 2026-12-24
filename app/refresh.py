@@ -19,6 +19,7 @@ running = threading.Lock()
 DEFAULT_DAILY_CREDITS = 24
 MONTHLY_CREDITS = 950
 KEEP_UNTRACKED_DAYS = 60
+WORKDAY_BUSY_LIMIT = 3
 SEARCH_DOMAINS = [
     "jobs.ashbyhq.com", "job-boards.greenhouse.io", "jobs.lever.co",
     "myworkdayjobs.com", "jobs.smartrecruiters.com", "builtinvancouver.org",
@@ -75,16 +76,18 @@ def _poll_boards(totals, notes):
         futures = {pool.submit(_collect, b, configs, terms): b for b in fast}
         for future in as_completed(futures):
             _finish(futures[future], future, totals)
+    busy = 0
     for board in sorted((b for b in boards if b["ats"] == "workday"), key=lambda b: b["checked_at"] or ""):
         try:
             result = _collect(board, configs, terms)
-        except sources.RateLimited:
-            totals["failed"] += 1
-            notes.append("Workday asked us to slow down; remaining Workday boards run next hour")
-            break
         except Exception as error:
             _record_failure(board, error, totals)
+            busy = busy + 1 if isinstance(error, sources.RateLimited) else 0
+            if busy == WORKDAY_BUSY_LIMIT:
+                notes.append("Workday asked us to slow down; remaining Workday boards run next hour")
+                break
             continue
+        busy = 0
         _save(board, *result, totals)
 
 
