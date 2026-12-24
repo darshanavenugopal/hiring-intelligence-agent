@@ -135,12 +135,13 @@ def _collect(board, configs, terms):
     with store.connect() as db:
         known = {r["external_id"] for r in db.execute(
             "SELECT external_id FROM jobs WHERE ats = %s AND board = %s", (board["ats"], board["slug"]))}
-    fresh = []
+    fresh, attempts = [], 0
     for posting in postings:
         if posting.external_id in known or not _wanted(posting, configs):
             continue
-        if board["ats"] == "workday" and len(fresh) == WORKDAY_DETAILS:
+        if board["ats"] == "workday" and attempts == WORKDAY_DETAILS:
             break
+        attempts += 1
         try:
             fresh.append(sources.fill_details(board["ats"], posting))
         except sources.RateLimited:
