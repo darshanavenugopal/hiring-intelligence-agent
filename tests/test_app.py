@@ -165,3 +165,14 @@ def test_job_beyond_the_page_limit_is_not_closed(client, monkeypatch):
     monkeypatch.setattr(sources, "SMARTRECRUITERS_MAX", 1)
     run(monkeypatch, [posting("2", "Accountant")])
     assert len(jobs(client)) == 1
+
+
+def test_no_remote_regions_means_no_remote_jobs(client, monkeypatch):
+    remote = posting("1", workplace="remote")
+    remote.locations = ["Remote"]
+    canadian = posting("2")
+    run(monkeypatch, [remote, canadian])
+    assert len(jobs(client)) == 2
+    config = client.get("/api/profiles").json()["default"] | {"remote_regions": []}
+    client.put("/api/profiles/1", json={"name": "x", "config": config})
+    assert [j["locations"] for j in jobs(client)] == [["Vancouver, BC"]]

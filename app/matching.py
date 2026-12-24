@@ -111,8 +111,10 @@ def location_match(job: dict, profile: dict) -> tuple[int, str] | None:
     locations = [loc for loc in job["locations"] if loc] or [""]
     if any(_is_preferred(loc, profile["locations"]) for loc in locations):
         return 25, "Preferred location"
-    mode = work_mode(locations, job["workplace"], job["title"])
     regions = {r.lower() for r in profile["remote_regions"]}
+    if not regions:
+        return None
+    mode = work_mode(locations, job["workplace"], job["title"])
     country_only = any(re.fullmatch(r"\W*(canada|united states|usa?)\W*", loc, re.I) for loc in locations)
     if mode != "remote" and not (country_only and not mode):
         return None
