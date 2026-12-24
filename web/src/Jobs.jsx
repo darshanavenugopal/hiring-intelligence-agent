@@ -114,7 +114,7 @@ function Job({ job, view, decide, restore, act, profileId }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <a className="btn-main" href={job.url} target="_blank" rel="noreferrer">Open listing</a>
         {view === "dismissed"
-          ? <button className="btn" onClick={() => restore(job)}>Restore</button>
+          ? <button className="btn" onClick={() => restore(job, job.notes ? { status: "saved" } : null)}>Restore</button>
           : <>
             {STAGES.filter(([id]) => id !== job.status).map(([id]) => <button key={id} className="btn" onClick={() => decide(job, id)}>{ACTIONS[id]}</button>)}
             <button className="btn" aria-expanded={dismissing} onClick={() => setDismissing(!dismissing)}>Dismiss</button>
