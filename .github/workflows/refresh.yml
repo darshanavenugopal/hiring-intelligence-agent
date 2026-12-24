@@ -9,6 +9,8 @@ permissions: {}
 
 jobs:
   refresh:
+    # Copies of this repository must set SITE_URL, so their password never goes to the default site.
+    if: vars.SITE_URL != '' || github.repository == 'darshanavenugopal/hiring-intelligence-agent'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
