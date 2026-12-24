@@ -19,7 +19,10 @@ DEFAULT_DAILY_CREDITS = 24
 MONTHLY_CREDITS = 950
 KEEP_UNTRACKED_DAYS = 60
 WORKDAY_BUSY_LIMIT = 3
-WORKDAY_SECONDS = 90  # Vercel stops a request after 300 seconds.
+WORKDAY_DETAILS = 10  # New Workday listings read per company and check; each takes 5 seconds.
+# Seconds into a check after which no new work starts. Vercel stops a request after 300.
+WORKDAY_CUTOFF = 120
+DISCOVER_CUTOFF = 180
 RUN_LIMIT = timedelta(minutes=6)
 SEARCH_DOMAINS = [
     "jobs.ashbyhq.com", "job-boards.greenhouse.io", "jobs.lever.co",
@@ -50,7 +53,7 @@ def refresh() -> bool:
     run_id = _begin()
     if run_id is None:
         return False
-    totals = {"new": 0, "ok": 0, "failed": 0}
+    totals = {"new": 0, "ok": 0, "failed": 0, "started": time.monotonic()}
     notes = []
     try:
         for step in (_poll_boards, _discover):
@@ -91,9 +94,9 @@ def _poll_boards(totals, notes):
         futures = {pool.submit(_collect, b, configs, terms): b for b in fast}
         for future in as_completed(futures):
             _finish(futures[future], future, totals)
-    busy, started = 0, time.monotonic()
+    busy = 0
     for board in sorted((b for b in boards if b["ats"] == "workday"), key=lambda b: b["checked_at"] or ""):
-        if time.monotonic() - started > WORKDAY_SECONDS:
+        if time.monotonic() - totals["started"] > WORKDAY_CUTOFF:
             notes.append("Remaining Workday companies are checked next hour")
             break
         try:
@@ -136,6 +139,8 @@ def _collect(board, configs, terms):
     for posting in postings:
         if posting.external_id in known or not _wanted(posting, configs):
             continue
+        if board["ats"] == "workday" and len(fresh) == WORKDAY_DETAILS:
+            break
         try:
             fresh.append(sources.fill_details(board["ats"], posting))
         except sources.RateLimited:
@@ -296,6 +301,9 @@ def _discover(totals, notes):
     added = 0
     checked = set()
     for url in dict.fromkeys(urls):
+        if time.monotonic() - totals["started"] > DISCOVER_CUTOFF:
+            notes.append("Ran out of time to add every new company")
+            break
         found = sources.board_from_url(url)
         try:
             if found and found not in checked:

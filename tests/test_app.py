@@ -204,3 +204,15 @@ def test_only_one_refresh_at_a_time_and_a_dead_one_expires(client, monkeypatch):
         connection.execute("UPDATE runs SET started_at = %s", ((NOW - timedelta(minutes=7)).isoformat(),))
     assert not client.get("/api/status").json()["running"]
     assert client.post("/api/refresh").json() == {"started": True}
+
+
+def test_big_workday_board_is_read_over_several_checks(client, monkeypatch):
+    with db.connect() as connection:
+        connection.execute("UPDATE boards SET ats = 'workday'")
+    monkeypatch.setattr(sources, "fill_details", lambda _ats, found: found)
+    monkeypatch.setattr(refresh, "WORKDAY_DETAILS", 2)
+    found = [posting(str(n), f"Senior Product Manager, Team {n}") for n in range(3)]
+    run(monkeypatch, found)
+    assert len(jobs(client)) == 2
+    run(monkeypatch, found)
+    assert len(jobs(client)) == 3

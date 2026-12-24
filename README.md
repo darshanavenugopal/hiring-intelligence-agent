@@ -35,7 +35,7 @@ The site runs on Vercel, the data is in Neon Postgres, and `.github/workflows/re
 1. In Vercel, set `DATABASE_URL` (Neon's pooled connection string), `APP_PASSWORD` and `TAVILY_API_KEY`, then deploy. The site refuses to open without a password.
 2. In GitHub, add the variable `SITE_URL` (no trailing slash) and the secret `APP_PASSWORD`. The hourly check starts once the workflow is on the default branch.
 
-A check must finish within Vercel's 300 second limit, so Workday companies get at most about 90 seconds per check and the rest wait for the next one.
+A check must finish within Vercel's 300 second limit, so slow Workday companies and listings that do not fit wait for the next one.
 
 ## Develop
 
