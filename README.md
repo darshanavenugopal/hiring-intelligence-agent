@@ -29,7 +29,7 @@ Workday often answers automated requests with a security check. The app does not
 
 ## Host it
 
-Use a host with a persistent disk, or your tracker is lost on restart. Build the `Dockerfile`, mount the disk at `/data`, set `APP_PASSWORD` and `TAVILY_API_KEY` as secrets, and keep exactly one instance running all the time.
+Use a host with a persistent disk, or your tracker is lost on restart. Build the `Dockerfile`, mount the disk at `/data`, set `APP_PASSWORD` and `TAVILY_API_KEY` as secrets, and keep exactly one instance running all the time. The container speaks plain HTTP, so only expose it through the host's HTTPS address. Never publish port 8000 directly, or the password can be read in transit.
 
 ## Develop
 
