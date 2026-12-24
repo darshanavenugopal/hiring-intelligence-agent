@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "cd web && npm ci && npm run build",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 300,
+      "includeFiles": "{web/dist/**,app/watchlist.json}",
+      "excludeFiles": "{tests/**,web/node_modules/**,web/src/**}"
+    }
+  }
+}

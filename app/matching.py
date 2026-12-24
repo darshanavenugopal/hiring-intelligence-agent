@@ -20,6 +20,7 @@ DEFAULT_PROFILE = {
     "require_canada_presence": True,
     "salary": {"CAD": [130000, 400000], "USD": [90000, 400000]},
     "include_unlisted_salary": True,
+    "skip_companies": [],
     "industries": ["retail", "startup", "tech"],
     "max_age_days": 7,
     "applicant_limit": 100,
@@ -201,6 +202,8 @@ def feedback_penalty(job: dict, profile: dict, dismissed: list[dict]) -> int:
 def evaluate(job: dict, profile: dict, dismissed=(), now: datetime | None = None) -> dict | None:
     """Score a job from 0 to 100, or None when it does not fit the profile."""
     now = now or datetime.now(timezone.utc)
+    if normalize(job["company"]) in {normalize(c) for c in profile["skip_companies"]}:
+        return None
     title = matched_title(job["title"], profile["titles"], profile["exclude_words"])
     if title is None:
         return None

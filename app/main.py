@@ -5,19 +5,17 @@ import io
 import json
 import os
 import secrets
-import sqlite3
-import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
 
 import httpx
-from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from openpyxl import Workbook
 from openpyxl.styles import Font
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field, field_validator
 
 from . import db as store
@@ -32,17 +30,7 @@ WEB = Path(__file__).parent.parent / "web" / "dist"
 @asynccontextmanager
 async def lifespan(_app):
     store.init()
-    scheduler = BackgroundScheduler(timezone=timezone.utc)
-    if os.environ.get("DISABLE_REFRESH") != "1":
-        with store.connect() as db:
-            last = db.execute("SELECT MAX(started_at) AS at FROM runs").fetchone()["at"]
-        now = datetime.now(timezone.utc)
-        due = datetime.fromisoformat(last) + timedelta(hours=1) if last else now
-        scheduler.add_job(refresher.refresh, "interval", hours=1, next_run_time=max(due, now),
-                          max_instances=1, coalesce=True, misfire_grace_time=None)
-    scheduler.start()
     yield
-    scheduler.shutdown(wait=False)
 
 
 app = FastAPI(title="Hiring intelligence agent", lifespan=lifespan)
@@ -51,6 +39,8 @@ app = FastAPI(title="Hiring intelligence agent", lifespan=lifespan)
 @app.middleware("http")
 async def require_password(request: Request, call_next):
     password = os.environ.get("APP_PASSWORD")
+    if not password and os.environ.get("VERCEL"):
+        return Response("Set APP_PASSWORD to open this site", 503)
     if password and request.url.path != "/healthz":
         scheme, _, value = request.headers.get("authorization", "").partition(" ")
         try:
@@ -75,11 +65,12 @@ class Profile(BaseModel):
     require_canada_presence: bool
     salary: dict[Literal["CAD", "USD"], tuple[int, int]]
     include_unlisted_salary: bool
+    skip_companies: list[str] = []
     industries: list[Literal["retail", "startup", "tech"]]
     max_age_days: int = Field(ge=1, le=30)
     applicant_limit: int = Field(ge=0)
 
-    @field_validator("titles", "exclude_words", "locations", "remote_regions")
+    @field_validator("titles", "exclude_words", "locations", "remote_regions", "skip_companies")
     @classmethod
     def clean(cls, values):
         return list(dict.fromkeys(v.strip() for v in values if v.strip()))
@@ -102,6 +93,11 @@ class Profile(BaseModel):
 class NamedProfile(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     config: Profile
+
+
+class Skip(BaseModel):
+    company: str = Field(min_length=1, max_length=200)
+    skip: bool = True
 
 
 class Decision(BaseModel):
@@ -154,11 +150,14 @@ def _view(profile_id: int, view: str) -> list[dict]:
     now = datetime.now(timezone.utc)
     with store.connect() as db:
         config = _profile(db, profile_id)["config"]
+        cutoff = (now - timedelta(days=config["max_age_days"] + 1)).isoformat()
         rows = [store.job_dict(r) for r in db.execute(
             """SELECT jobs.*, boards.tags, COALESCE(boards.canada_presence, 0) AS canada_presence,
                       d.status, d.reason, d.notes, d.updated_at AS decided_at
                FROM jobs LEFT JOIN boards ON boards.ats = jobs.ats AND boards.slug = jobs.board
-               LEFT JOIN decisions d ON d.job_id = jobs.id AND d.profile_id = ?""", (profile_id,))]
+               LEFT JOIN decisions d ON d.job_id = jobs.id AND d.profile_id = %s
+               WHERE d.status IS NOT NULL OR %s OR (%s AND jobs.closed_at IS NULL AND jobs.posted_at >= %s)""",
+            (profile_id, view == "archive", view == "feed", cutoff))]
     decided = [r for r in rows if r["status"]]
     dismissed = [r for r in decided if r["status"] == "dismissed"]
     handled = {}
@@ -216,10 +215,10 @@ def decide(job_id: int, body: Decision):
     reason = (body.reason or "other") if body.status == "dismissed" else None
     with store.connect() as db:
         _profile(db, body.profile_id)
-        if not db.execute("SELECT 1 FROM jobs WHERE id = ?", (job_id,)).fetchone():
+        if not db.execute("SELECT 1 FROM jobs WHERE id = %s", (job_id,)).fetchone():
             raise HTTPException(404, "Job not found")
         db.execute(
-            """INSERT INTO decisions VALUES (?, ?, ?, ?, '', ?)
+            """INSERT INTO decisions VALUES (%s, %s, %s, %s, '', %s)
                ON CONFLICT (profile_id, job_id) DO UPDATE SET status = excluded.status, reason = excluded.reason,
                updated_at = excluded.updated_at""",
             (body.profile_id, job_id, body.status, reason, store.now()))
@@ -229,7 +228,7 @@ def decide(job_id: int, body: Decision):
 @app.put("/api/jobs/{job_id}/notes")
 def set_notes(job_id: int, body: Notes):
     with store.connect() as db:
-        if not db.execute("UPDATE decisions SET notes = ? WHERE profile_id = ? AND job_id = ?",
+        if not db.execute("UPDATE decisions SET notes = %s WHERE profile_id = %s AND job_id = %s",
                           (body.notes, body.profile_id, job_id)).rowcount:
             raise HTTPException(404, "Track this job before adding notes")
     return {"ok": True}
@@ -238,14 +237,14 @@ def set_notes(job_id: int, body: Notes):
 @app.delete("/api/jobs/{job_id}/decision")
 def undo_decision(job_id: int, profile_id: int):
     with store.connect() as db:
-        db.execute("DELETE FROM decisions WHERE profile_id = ? AND job_id = ?", (profile_id, job_id))
+        db.execute("DELETE FROM decisions WHERE profile_id = %s AND job_id = %s", (profile_id, job_id))
     return {"ok": True}
 
 
 @app.put("/api/jobs/{job_id}/applicants")
 def set_applicants(job_id: int, body: Applicants):
     with store.connect() as db:
-        if not db.execute("UPDATE jobs SET applicants = ? WHERE id = ?", (body.count, job_id)).rowcount:
+        if not db.execute("UPDATE jobs SET applicants = %s WHERE id = %s", (body.count, job_id)).rowcount:
             raise HTTPException(404, "Job not found")
     return {"ok": True}
 
@@ -260,9 +259,9 @@ def list_profiles():
 def create_profile(body: NamedProfile):
     try:
         with store.connect() as db:
-            return {"id": db.execute("INSERT INTO profiles (name, config) VALUES (?, ?)",
-                                     (body.name.strip(), body.config.model_dump_json())).lastrowid}
-    except sqlite3.IntegrityError:
+            return {"id": db.execute("INSERT INTO profiles (name, config) VALUES (%s, %s) RETURNING id",
+                                     (body.name.strip(), body.config.model_dump_json())).fetchone()["id"]}
+    except UniqueViolation:
         raise HTTPException(409, "A profile with that name already exists")
 
 
@@ -271,10 +270,21 @@ def update_profile(profile_id: int, body: NamedProfile):
     try:
         with store.connect() as db:
             _profile(db, profile_id)
-            db.execute("UPDATE profiles SET name = ?, config = ? WHERE id = ?",
+            db.execute("UPDATE profiles SET name = %s, config = %s WHERE id = %s",
                        (body.name.strip(), body.config.model_dump_json(), profile_id))
-    except sqlite3.IntegrityError:
+    except UniqueViolation:
         raise HTTPException(409, "A profile with that name already exists")
+    return {"ok": True}
+
+
+@app.put("/api/profiles/{profile_id}/skipped")
+def skip_company(profile_id: int, body: Skip):
+    with store.connect() as db:
+        store.lock(db, "profiles")
+        config = _profile(db, profile_id)["config"]
+        others = [c for c in config["skip_companies"] if normalize(c) != normalize(body.company)]
+        config["skip_companies"] = others + [body.company.strip()] * body.skip
+        db.execute("UPDATE profiles SET config = %s WHERE id = %s", (json.dumps(config), profile_id))
     return {"ok": True}
 
 
@@ -284,14 +294,14 @@ def delete_profile(profile_id: int):
         _profile(db, profile_id)
         if len(store.profiles(db)) == 1:
             raise HTTPException(400, "Keep at least one profile")
-        db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+        db.execute("DELETE FROM profiles WHERE id = %s", (profile_id,))
     return {"ok": True}
 
 
 @app.get("/api/boards")
 def list_boards():
     with store.connect() as db:
-        rows = db.execute("SELECT * FROM boards ORDER BY bc DESC, name COLLATE NOCASE").fetchall()
+        rows = db.execute("SELECT * FROM boards ORDER BY bc DESC, lower(name)").fetchall()
     return [dict(r) | {"tags": json.loads(r["tags"])} for r in rows]
 
 
@@ -313,9 +323,9 @@ def create_board(body: NewBoard):
 def change_board(board_id: int, body: BoardChange):
     with store.connect() as db:
         if body.enabled is not None:
-            db.execute("UPDATE boards SET enabled = ? WHERE id = ?", (int(body.enabled), board_id))
+            db.execute("UPDATE boards SET enabled = %s WHERE id = %s", (int(body.enabled), board_id))
         if body.tags is not None:
-            db.execute("UPDATE boards SET tags = ? WHERE id = ?", (json.dumps(body.tags), board_id))
+            db.execute("UPDATE boards SET tags = %s WHERE id = %s", (json.dumps(body.tags), board_id))
     return {"ok": True}
 
 
@@ -331,14 +341,14 @@ def create_feed(body: NewFeed):
     if not refresher.is_alert_feed(url):
         raise HTTPException(400, "Paste a Google Alerts RSS link (https://www.google.com/alerts/feeds/...)")
     with store.connect() as db:
-        db.execute("INSERT OR IGNORE INTO feeds (url) VALUES (?)", (url,))
+        db.execute("INSERT INTO feeds (url) VALUES (%s) ON CONFLICT DO NOTHING", (url,))
     return {"ok": True}
 
 
 @app.delete("/api/feeds/{feed_id}")
 def delete_feed(feed_id: int):
     with store.connect() as db:
-        db.execute("DELETE FROM feeds WHERE id = ?", (feed_id,))
+        db.execute("DELETE FROM feeds WHERE id = %s", (feed_id,))
     return {"ok": True}
 
 
@@ -348,7 +358,7 @@ def status():
         last = db.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
         today, month = refresher.credits_used(db)
         cap = store.setting(db, "daily_credits", refresher.DEFAULT_DAILY_CREDITS)
-    return {"running": refresher.running.locked(), "last_run": dict(last) if last else None,
+    return {"running": refresher.is_running(last), "last_run": dict(last) if last else None,
             "search_enabled": bool(os.environ.get("TAVILY_API_KEY")),
             "credits_today": today, "credits_month": month, "daily_credits": cap,
             "monthly_limit": refresher.MONTHLY_CREDITS}
@@ -361,12 +371,10 @@ def update_settings(body: Settings):
     return {"ok": True}
 
 
-@app.post("/api/refresh", status_code=202)
-def start_refresh():
-    if refresher.running.locked():
-        return {"started": False}
-    threading.Thread(target=refresher.refresh, daemon=True).start()
-    return {"started": True}
+@app.post("/api/refresh")
+def run_refresh():
+    """Answers when the check ends, because Vercel stops work once a request is answered."""
+    return {"started": refresher.refresh()}
 
 
 COLUMNS = ["Status", "Title", "Company", "Location", "Work mode", "Salary", "Posted", "Source", "Score",
