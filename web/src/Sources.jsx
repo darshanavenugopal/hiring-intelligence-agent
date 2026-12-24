@@ -42,18 +42,18 @@ export function Boards() {
       </form>
       <Message value={message} />
       <input className="field" type="search" placeholder="Find a company" aria-label="Find a company" value={search} onChange={(e) => setSearch(e.target.value)} />
-      <ul className="max-h-96 divide-y divide-stone-100 overflow-y-auto text-sm">
+      <ul className="max-h-96 divide-y divide-line overflow-y-auto text-sm">
         {shown.map((board) => (
           <li key={board.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <label className="flex min-w-48 flex-1 items-center gap-2">
               <input type="checkbox" checked={!!board.enabled} onChange={() => change(board, { enabled: !board.enabled })} />
-              <span>{board.name}{!!board.bc && <span className="text-stone-500"> (BC)</span>}</span>
+              <span>{board.name}{!!board.bc && <span className="text-muted"> (BC)</span>}</span>
             </label>
             {Object.entries(TAGS).map(([tag, label]) => (
               <button key={tag} title={label} aria-pressed={board.tags.includes(tag)} onClick={() => toggleTag(board, tag)}
-                className={`rounded px-2 py-0.5 text-xs ${board.tags.includes(tag) ? "bg-teal-100 text-teal-900" : "text-stone-500 hover:bg-stone-100"}`}>{tag}</button>
+                className={`rounded px-2 py-0.5 text-xs ${board.tags.includes(tag) ? "bg-soft font-medium text-link" : "text-muted hover:bg-soft"}`}>{tag}</button>
             ))}
-            <span className="w-40 text-right text-stone-500">{board.error ? `Failed: ${board.error}` : board.checked_at ? `Checked ${ago(board.checked_at)}` : "Not checked yet"}</span>
+            <span className="w-40 text-right text-muted">{board.error ? `Failed: ${board.error}` : board.checked_at ? `Checked ${ago(board.checked_at)}` : "Not checked yet"}</span>
           </li>
         ))}
       </ul>
@@ -76,7 +76,7 @@ export function Discovery({ status, loadStatus }) {
   return (
     <section className="panel space-y-4">
       <h2 className="font-semibold">Finding new companies</h2>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-muted">
         {status.search_enabled
           ? `Tavily search is on: ${status.credits_today} of ${status.daily_credits} credits used today, ${status.credits_month} of ${status.monthly_limit} this month. Each refresh uses one.`
           : "Tavily search is off. Set TAVILY_API_KEY where the app runs to turn it on."}
@@ -87,10 +87,10 @@ export function Discovery({ status, loadStatus }) {
       </form>
       <div className="space-y-2 text-sm">
         <h3 className="font-medium">Google Alerts (free, optional)</h3>
-        <p className="text-stone-600">Create each alert at <a className="underline" href="https://www.google.com/alerts" target="_blank" rel="noreferrer">google.com/alerts</a> with "As-it-happens" and "Deliver to: RSS feed", then paste the feed link below.</p>
+        <p className="text-muted">Create each alert at <a className="underline" href="https://www.google.com/alerts" target="_blank" rel="noreferrer">google.com/alerts</a> with "As-it-happens" and "Deliver to: RSS feed", then paste the feed link below.</p>
         <ul className="space-y-1">{ALERTS.map((query) => (
           <li key={query} className="flex items-start gap-2">
-            <code className="flex-1 rounded bg-stone-100 px-2 py-1 text-xs break-words">{query}</code>
+            <code className="flex-1 rounded bg-soft px-2 py-1 text-xs break-words">{query}</code>
             <button className="btn" onClick={() => run(() => navigator.clipboard.writeText(query), "Copied.")}>Copy</button>
           </li>
         ))}</ul>

@@ -1,4 +1,5 @@
 import io
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -13,9 +14,11 @@ NOW = datetime.now(timezone.utc)
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("DISABLE_REFRESH", "1")
+def client(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@localhost:5432/hiring_test"))
+    with db.connect() as connection:
+        connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+    monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     with TestClient(app) as test_client:
@@ -54,7 +57,7 @@ def test_old_jobs_move_to_archive_but_tracked_jobs_stay(client, monkeypatch):
     saved = next(j for j in jobs(client) if j["title"].startswith("Senior"))
     decide(client, saved, status="shortlisted")
     with db.connect() as connection:
-        connection.execute("UPDATE jobs SET posted_at = ?", ((NOW - timedelta(days=8)).isoformat(),))
+        connection.execute("UPDATE jobs SET posted_at = %s", ((NOW - timedelta(days=8)).isoformat(),))
     assert jobs(client) == []
     assert [j["title"] for j in jobs(client, "archive")] == ["Staff Product Manager"]
     assert [j["status"] for j in jobs(client, "tracker")] == ["shortlisted"]
@@ -176,3 +179,40 @@ def test_no_remote_regions_means_no_remote_jobs(client, monkeypatch):
     config = client.get("/api/profiles").json()["default"] | {"remote_regions": []}
     client.put("/api/profiles/1", json={"name": "x", "config": config})
     assert [j["locations"] for j in jobs(client)] == [["Vancouver, BC"]]
+
+
+def test_site_stays_shut_on_vercel_without_a_password(client, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    assert client.get("/api/status").status_code == 503
+
+
+def test_skipped_company_is_hidden_until_unskipped(client, monkeypatch):
+    run(monkeypatch, [posting("1"), posting("2", "Staff Product Manager")])
+    decide(client, jobs(client)[0], status="saved")
+    client.put("/api/profiles/1/skipped", json={"company": "ACME"})
+    assert jobs(client) == [] and len(jobs(client, "tracker")) == 1
+    client.put("/api/profiles/1/skipped", json={"company": "Acme", "skip": False})
+    assert len(jobs(client)) == 1
+
+
+def test_only_one_refresh_at_a_time_and_a_dead_one_expires(client, monkeypatch):
+    monkeypatch.setattr(sources, "fetch_board", lambda *_: [])
+    assert refresh._begin()
+    assert client.get("/api/status").json()["running"]
+    assert client.post("/api/refresh").json() == {"started": False}
+    with db.connect() as connection:
+        connection.execute("UPDATE runs SET started_at = %s", ((NOW - timedelta(minutes=7)).isoformat(),))
+    assert not client.get("/api/status").json()["running"]
+    assert client.post("/api/refresh").json() == {"started": True}
+
+
+def test_big_workday_board_is_read_over_several_checks(client, monkeypatch):
+    with db.connect() as connection:
+        connection.execute("UPDATE boards SET ats = 'workday'")
+    monkeypatch.setattr(sources, "fill_details", lambda _ats, found: found)
+    monkeypatch.setattr(refresh, "WORKDAY_DETAILS", 2)
+    found = [posting(str(n), f"Senior Product Manager, Team {n}") for n in range(3)]
+    run(monkeypatch, found)
+    assert len(jobs(client)) == 2
+    run(monkeypatch, found)
+    assert len(jobs(client)) == 3
