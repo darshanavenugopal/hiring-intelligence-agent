@@ -189,9 +189,11 @@ def feedback_penalty(job: dict, profile: dict, dismissed: list[dict]) -> int:
     """dismissed holds the title, company and reason of jobs this profile rejected."""
     terms, role, company = feedback_terms(job["title"], profile), 0, 0
     for item in dismissed:
-        if item["reason"] == "company" and item["company"].lower() == job["company"].lower():
+        same_company = item["company"].lower() == job["company"].lower()
+        same_title = normalize(item["title"]) == normalize(job["title"])
+        if item["reason"] == "company" and same_company:
             company += 25
-        elif item["reason"] == "role" and terms & feedback_terms(item["title"], profile):
+        elif item["reason"] == "role" and (terms & feedback_terms(item["title"], profile) or (same_company and same_title)):
             role += 8
     return min(company, 40) + min(role, 24)
 

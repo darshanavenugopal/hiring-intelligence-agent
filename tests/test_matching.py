@@ -123,6 +123,16 @@ def test_only_role_and_company_dismissals_change_ranking():
     assert with_feedback("other", company="Acme") == base
 
 
+def test_role_feedback_when_the_title_has_only_target_words():
+    title = "Senior Product Manager - Agentic Commerce"
+
+    def after_dismissing(company):
+        item = {"title": title, "company": company, "reason": "role"}
+        return evaluate(job(title=title), DEFAULT_PROFILE, [item], NOW)["score"]
+
+    assert after_dismissing("Acme") < score(title=title) == after_dismissing("Other")
+
+
 def test_stale_after_seven_days():
     assert matching.is_stale(NOW - timedelta(days=7, minutes=1), DEFAULT_PROFILE, NOW)
     assert not matching.is_stale(NOW - timedelta(days=6, hours=23), DEFAULT_PROFILE, NOW)
