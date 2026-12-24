@@ -13,6 +13,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [error, setError] = useState("");
   const [theme, setTheme] = useState(document.documentElement.dataset.theme);
+  const [requested, setRequested] = useState(false);
   const wasRunning = useRef(false);
 
   const loadProfiles = useCallback(async () => {
@@ -45,12 +46,15 @@ export default function App() {
   async function refreshNow() {
     setError("");
     wasRunning.current = true;
-    setStatus((s) => ({ ...s, running: true }));
+    setRequested(true);
     try { await api("/refresh", "POST"); } catch (e) { setError(e.message); }
+    wasRunning.current = true;
     await loadStatus().catch(() => {});
+    setRequested(false);
   }
 
   const last = status?.last_run;
+  const checking = requested || status?.running;
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
       <header className="flex flex-wrap items-center gap-3">
@@ -64,13 +68,13 @@ export default function App() {
           <option value="dark">Dark</option>
           <option value="light">Light</option>
         </select>
-        <button className="btn-main" onClick={refreshNow} disabled={!status || status.running}>{status?.running ? "Checking boards…" : "Refresh now"}</button>
+        <button className="btn-main" onClick={refreshNow} disabled={!status || checking}>{checking ? "Checking boards…" : "Refresh now"}</button>
       </header>
       <p className="mt-1 text-sm text-muted" aria-live="polite">
-        {status?.running ? "Checking every job board. New jobs appear when this finishes."
+        {checking ? "Checking every job board. New jobs appear when this finishes."
           : last?.finished_at ? `Checked ${last.boards_ok} boards ${ago(last.finished_at)}, ${last.new_jobs} new. Runs every hour.` : "Not checked yet."}
-        {!status?.running && last?.boards_failed > 0 && ` ${last.boards_failed} could not be read.`}
-        {!status?.running && last?.note && ` ${last.note}.`}
+        {!checking && last?.boards_failed > 0 && ` ${last.boards_failed} could not be read.`}
+        {!checking && last?.note && ` ${last.note}.`}
       </p>
       <nav className="mt-5 flex sm:gap-1 overflow-x-auto border-b border-line">
         {TABS.map(([id, label]) => (
