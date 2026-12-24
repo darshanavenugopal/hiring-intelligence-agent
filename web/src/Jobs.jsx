@@ -7,7 +7,7 @@ const ACTIONS = { saved: "Save", shortlisted: "Shortlist", applied: "Applied" };
 const MODES = { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" };
 const SOURCES = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", workday: "Workday", builtin: "Built In Vancouver" };
 const EMPTY = {
-  feed: "No open jobs match this profile right now. The next check runs within the hour.",
+  feed: "No open jobs match this profile right now. Press Refresh now to check again.",
   tracker: "Nothing tracked yet. Save, shortlist or mark a job as applied from the feed.",
   archive: "Nothing here yet. Jobs move here when they pass your age limit or the company closes them.",
   dismissed: "You have not dismissed any jobs.",

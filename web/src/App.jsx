@@ -72,7 +72,7 @@ export default function App() {
       </header>
       <p className="mt-1 text-sm text-muted" aria-live="polite">
         {checking ? "Checking every job board. New jobs appear when this finishes."
-          : last?.finished_at ? `Checked ${last.boards_ok} boards ${ago(last.finished_at)}, ${last.new_jobs} new. Runs every hour.` : "Not checked yet."}
+          : last?.finished_at ? `Checked ${last.boards_ok} boards ${ago(last.finished_at)}, ${last.new_jobs} new. New jobs appear only when you refresh.` : "Not checked yet."}
         {!checking && last?.boards_failed > 0 && ` ${last.boards_failed} could not be read.`}
         {!checking && last?.note && ` ${last.note}.`}
       </p>

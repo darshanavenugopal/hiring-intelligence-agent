@@ -12,14 +12,14 @@ cp .env.example .env        # then fill it in
 uvicorn app.main:app --port 8000 --env-file .env
 ```
 
-Open http://localhost:8000 and press **Refresh now**. The hourly check only runs for the hosted site.
+Open http://localhost:8000 and press **Refresh now**.
 
 `.env` is ignored by git. Never commit your keys.
 
 ## How it works
 
 - **Company boards** (`app/watchlist.json`, free): Greenhouse, Lever, Ashby, SmartRecruiters and Workday are read directly. BC employers are checked first. The file only fills a new database; after that, edit the list in Settings.
-- **Finding new companies**: each hourly check uses one Tavily credit (24 a day by default, never more than 950 a month) and reads any Google Alerts feeds you add. New companies that hire in Canada join the watchlist.
+- **Finding new companies**: each check uses one Tavily credit (24 a day by default, never more than 950 a month) and reads any Google Alerts feeds you add. New companies that hire in Canada join the watchlist.
 - **Matching** (`app/matching.py`): title, location, salary and age decide what is shown. Everything else only changes the order.
 - **Skipped companies**: hidden from the feed and archive of that search profile. Jobs you already track stay.
 - **Data**: Postgres. Exporting to Excel or CSV is optional.
@@ -30,10 +30,9 @@ Workday often answers automated requests with a security check. The app does not
 
 ## Host it
 
-The site runs on Vercel, the data is in Neon Postgres, and `.github/workflows/refresh.yml` asks the site to check for jobs every hour. All three work on free plans.
+The site runs on Vercel and the data is in Neon Postgres. Both work on free plans. Nothing runs on a schedule: press **Refresh now** to check for jobs.
 
-1. In Vercel, set `DATABASE_URL` (Neon's pooled connection string), `APP_PASSWORD` and `TAVILY_API_KEY`, then deploy. The site refuses to open without a password.
-2. In GitHub, add the Actions secret `APP_PASSWORD` with the same password. If you host your own copy, also set the variable `SITE_URL` to its address, with no trailing slash. The hourly check starts once the workflow is on the default branch.
+In Vercel, set `DATABASE_URL` (Neon's pooled connection string), `APP_PASSWORD` and `TAVILY_API_KEY`, then deploy. The site refuses to open without a password.
 
 `regions` in `vercel.json` is Portland, next to the database in AWS US West (Oregon). Change it if the database moves.
 

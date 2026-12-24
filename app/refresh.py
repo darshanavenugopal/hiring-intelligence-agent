@@ -1,4 +1,4 @@
-"""Hourly refresh: poll every board, then use search and alerts to discover new ones."""
+"""Refresh: poll every board, then use search and alerts to discover new ones."""
 import json
 import logging
 import os
@@ -97,7 +97,7 @@ def _poll_boards(totals, notes):
     busy = 0
     for board in sorted((b for b in boards if b["ats"] == "workday"), key=lambda b: b["checked_at"] or ""):
         if time.monotonic() - totals["started"] > WORKDAY_CUTOFF:
-            notes.append("Remaining Workday companies are checked next hour")
+            notes.append("Refresh again to check the remaining Workday companies")
             break
         try:
             result = _collect(board, configs, terms)
@@ -105,7 +105,7 @@ def _poll_boards(totals, notes):
             _record_failure(board, error, totals)
             busy = busy + 1 if isinstance(error, sources.RateLimited) else 0
             if busy == WORKDAY_BUSY_LIMIT:
-                notes.append("Workday refused automated requests, so its companies were not checked; trying again next hour")
+                notes.append("Workday refused automated requests, so its companies were not checked")
                 break
             continue
         busy = 0
