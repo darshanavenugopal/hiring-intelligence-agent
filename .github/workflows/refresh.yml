@@ -9,12 +9,11 @@ permissions: {}
 
 jobs:
   refresh:
-    if: vars.SITE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
       - name: Ask the site to check every job board
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://hiring-intelligence-agent.vercel.app' }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
         run: curl --fail-with-body --silent --show-error --max-time 310 --user "agent:$APP_PASSWORD" --request POST "$SITE_URL/api/refresh"

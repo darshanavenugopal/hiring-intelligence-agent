@@ -33,7 +33,9 @@ Workday often answers automated requests with a security check. The app does not
 The site runs on Vercel, the data is in Neon Postgres, and `.github/workflows/refresh.yml` asks the site to check for jobs every hour. All three work on free plans.
 
 1. In Vercel, set `DATABASE_URL` (Neon's pooled connection string), `APP_PASSWORD` and `TAVILY_API_KEY`, then deploy. The site refuses to open without a password.
-2. In GitHub, add the variable `SITE_URL` (no trailing slash) and the secret `APP_PASSWORD`. The hourly check starts once the workflow is on the default branch.
+2. In GitHub, add the Actions secret `APP_PASSWORD` with the same password. If you host your own copy, also set the variable `SITE_URL` to its address, with no trailing slash. The hourly check starts once the workflow is on the default branch.
+
+`regions` in `vercel.json` is Portland, next to the database in AWS US West (Oregon). Change it if the database moves.
 
 A check must finish within Vercel's 300 second limit, so slow Workday companies and listings that do not fit wait for the next one.
 
