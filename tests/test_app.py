@@ -146,3 +146,13 @@ def test_edited_listing_is_updated(client, monkeypatch):
     run(monkeypatch, [posting("1", "Staff Product Manager", salaries=[{"min": 150000, "max": 180000, "currency": "CAD"}])])
     job = jobs(client)[0]
     assert (job["title"], job["salaries"][0]["min"]) == ("Staff Product Manager", 150000)
+
+
+def test_same_title_in_another_place_is_a_separate_opening(client, monkeypatch):
+    burnaby, repost = posting("2"), posting("3")
+    burnaby.locations = ["Burnaby, BC"]
+    run(monkeypatch, [posting("1"), burnaby, repost])
+    found = jobs(client)
+    assert sorted(j["locations"][0] for j in found) == ["Burnaby, BC", "Vancouver, BC"]
+    decide(client, next(j for j in found if j["locations"] == ["Vancouver, BC"]), status="saved")
+    assert [j["locations"] for j in jobs(client)] == [["Burnaby, BC"]]

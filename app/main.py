@@ -145,6 +145,11 @@ def _profile(db, profile_id: int) -> dict:
     return found
 
 
+def _opening(row) -> tuple:
+    """Same employer, title and places: treated as one opening that was reposted."""
+    return row["company"].lower(), normalize(row["title"]), tuple(sorted(loc.lower() for loc in row["locations"]))
+
+
 def _view(profile_id: int, view: str) -> list[dict]:
     now = datetime.now(timezone.utc)
     with store.connect() as db:
@@ -158,7 +163,7 @@ def _view(profile_id: int, view: str) -> list[dict]:
     dismissed = [r for r in decided if r["status"] == "dismissed"]
     handled = {}
     for row in decided:
-        handled.setdefault((row["company"].lower(), normalize(row["title"])), []).append(row["posted_at"])
+        handled.setdefault(_opening(row), []).append(row["posted_at"])
 
     chosen, seen = [], set()
     for row in rows:
@@ -177,7 +182,7 @@ def _view(profile_id: int, view: str) -> list[dict]:
         chosen.sort(key=lambda r: (r["score"], r["posted_at"]), reverse=True)
         unique = []
         for row in chosen:
-            key = (row["company"].lower(), normalize(row["title"]))
+            key = _opening(row)
             repeat = any(abs(row["posted_at"] - at) <= REPOST_WINDOW for at in handled.get(key, []))
             if key not in seen and not repeat:
                 seen.add(key)
